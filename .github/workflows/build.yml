@@ -1,0 +1,54 @@
+name: Build Zenith Launcher
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the project file
+        run: |
+          if [ -f project.zip ]; then
+            unzip -q project.zip -d proj
+          elif [ -f project.txt ]; then
+            base64 -d project.txt > project.zip
+            unzip -q project.zip -d proj
+          else
+            echo "No project.zip or project.txt found in the repository" && exit 1
+          fi
+          # support zips that contain one extra top-level folder
+          if [ ! -f proj/settings.gradle.kts ]; then
+            inner=$(dirname "$(find proj -maxdepth 3 -name settings.gradle.kts | head -n1)")
+            mv "$inner" proj_inner && rm -rf proj && mv proj_inner proj
+          fi
+          ls proj
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build release APK
+        working-directory: proj
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp proj/app/build/outputs/apk/release/*.apk "out/Zenith-Launcher.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zenith-Launcher
+          path: out/Zenith-Launcher.apk
